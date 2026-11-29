@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:vibration/vibration.dart';
 import '../services/face_detector_service.dart';
+import '../logic/drowsiness_state_machine.dart';
 
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
@@ -16,9 +20,13 @@ class _CameraScreenState extends State<CameraScreen> {
   String _error = '';
 
   final FaceDetectorService _detectorService = FaceDetectorService();
+  final DrowsinessStateMachine _stateMachine = DrowsinessStateMachine();
+  final AudioPlayer _alarmPlayer = AudioPlayer();
 
-  // Debug info to show on screen
   String _debugText = 'Waiting for face...';
+  Color _backgroundColor = Colors.green;
+  DrowsinessState _lastState = DrowsinessState.alert;
+  DateTime _lastUiUpdate = DateTime.now();
 
   @override
   void initState() {
@@ -57,41 +65,93 @@ class _CameraScreenState extends State<CameraScreen> {
         if (!mounted) return;
 
         if (faces.isEmpty) {
-          setState(() => _debugText = 'No face detected');
+          _stateMachine.update(faceDetected: false);
+          _handleState(_stateMachine.state);
+          _throttledSetState(() => _debugText = 'No face detected');
           return;
         }
-
-// Calculate mouth open (after getting the face)
-bool isMouthOpen = false;
-final noseBase = face.getLandmark(FaceLandmarkType.noseBase);
-final bottomMouth = face.getLandmark(FaceLandmarkType.bottomMouth);
-if (noseBase != null && bottomMouth != null) {
-  final distance = (bottomMouth.position.y - noseBase.position.y).abs();
-  isMouthOpen = distance > 50;  // tune this threshold on your phone
-}
 
         final face = faces.first;
         final leftEye = face.leftEyeOpenProbability ?? -1;
         final rightEye = face.rightEyeOpenProbability ?? -1;
-        final headX = face.headEulerAngleX ?? 0; // Up/down tilt
-        final headY = face.headEulerAngleY ?? 0; // Left/right turn
-        final headZ = face.headEulerAngleZ ?? 0; // Tilt sideways
+        final headX = face.headEulerAngleX ?? 0;
+        final headY = face.headEulerAngleY ?? 0;
+        final headZ = face.headEulerAngleZ ?? 0;
 
-        setState(() {
+        // Calculate mouth open (yawning)
+        bool isMouthOpen = false;
+        final noseBase = face.landmarks[FaceLandmarkType.noseBase];
+        final bottomMouth = face.landmarks[FaceLandmarkType.bottomMouth];
+        if (noseBase != null && bottomMouth != null) {
+          final distance = (bottomMouth.position.y - noseBase.position.y).abs();
+          isMouthOpen = distance > 35;
+        }
+
+        _stateMachine.update(
+          faceDetected: true,
+          leftEyeOpen: leftEye,
+          rightEyeOpen: rightEye,
+          headX: headX,
+          headY: headY,
+          headZ: headZ,
+          isMouthOpen: isMouthOpen,
+        );
+
+        _handleState(_stateMachine.state);
+
+        _throttledSetState(() {
           _debugText = 'Left eye: ${leftEye.toStringAsFixed(2)}\n'
               'Right eye: ${rightEye.toStringAsFixed(2)}\n'
-              'Head X (tilt): ${headX.toStringAsFixed(1)}\n'
-              'Head Y (turn): ${headY.toStringAsFixed(1)}\n'
-              'Head Z (roll): ${headZ.toStringAsFixed(1)}';
+              'Best eye: ${_stateMachine.smoothedEyeValue.toStringAsFixed(2)} (< 0.40 = closed)\n'
+              'Head X: ${headX.toStringAsFixed(1)} Y: ${headY.toStringAsFixed(1)} Z: ${headZ.toStringAsFixed(1)}\n'
+              'Mouth open: $isMouthOpen\n'
+              'State: ${_stateMachine.state.name.toUpperCase()}';
         });
       });
     });
+  }
+
+  void _throttledSetState(VoidCallback fn) {
+    final now = DateTime.now();
+    if (now.difference(_lastUiUpdate).inMilliseconds < 200) return;
+    _lastUiUpdate = now;
+    setState(fn);
+  }
+
+  void _handleState(DrowsinessState state) {
+    if (state == _lastState) return;
+    _lastState = state;
+
+    switch (state) {
+      case DrowsinessState.alert:
+        _backgroundColor = Colors.green;
+        _alarmPlayer.stop();
+        break;
+      case DrowsinessState.warning:
+        _backgroundColor = Colors.yellow;
+        _alarmPlayer.stop();
+        _alarmPlayer.setReleaseMode(ReleaseMode.release);
+        _alarmPlayer.play(AssetSource('sounds/beep.wav'));
+        break;
+      case DrowsinessState.danger:
+        _backgroundColor = Colors.red;
+        _alarmPlayer.stop();
+        _alarmPlayer.setReleaseMode(ReleaseMode.loop);
+        _alarmPlayer.play(AssetSource('sounds/alarm.wav'));
+        Vibration.vibrate(duration: 1000);
+        break;
+      case DrowsinessState.noFace:
+        _backgroundColor = Colors.grey;
+        _alarmPlayer.stop();
+        break;
+    }
   }
 
   @override
   void dispose() {
     _controller?.dispose();
     _detectorService.dispose();
+    _alarmPlayer.dispose();
     super.dispose();
   }
 
@@ -112,15 +172,14 @@ if (noseBase != null && bottomMouth != null) {
     }
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: _backgroundColor,
       appBar: AppBar(
         title: const Text('Drowsy Guard'),
-        backgroundColor: Colors.black,
+        backgroundColor: _backgroundColor,
       ),
       body: Stack(
         children: [
           Center(child: CameraPreview(_controller!)),
-          // Debug text overlay
           Positioned(
             bottom: 60,
             left: 20,
