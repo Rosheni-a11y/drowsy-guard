@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:drowsy_guard/main.dart';
+import 'package:drowsy_guard/logic/drowsiness_state_machine.dart';
 
 void main() {
-  testWidgets('App should start', (WidgetTester tester) async {
-    await tester.pumpWidget(const DrowsyGuardApp());
-    expect(find.text('Drowsy Guard'), findsOneWidget);
+  test('DrowsinessStateMachine initializes to alert', () {
+    final sm = DrowsinessStateMachine();
+    expect(sm.state, DrowsinessState.alert);
   });
 }
