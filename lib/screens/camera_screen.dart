@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
@@ -26,10 +27,13 @@ class _CameraScreenState extends State<CameraScreen> {
   final EventService _eventService = EventService();
 
   String _debugText = 'Waiting for face...';
+  String _serverDebugText = '';
   Color _backgroundColor = Colors.green;
   DrowsinessState _lastState = DrowsinessState.alert;
   DateTime _lastUiUpdate = DateTime.now();
   DateTime? _eventStartTime;
+  Timer? _serverAnalysisTimer;
+  bool _isAnalyzing = false;
 
   @override
   void initState() {
@@ -63,6 +67,7 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   void _startDetection() {
+    _startServerAnalysis();
     _controller!.startImageStream((image) {
       _detectorService.processImage(image, _camera!).then((faces) {
         if (!mounted) return;
@@ -111,6 +116,31 @@ class _CameraScreenState extends State<CameraScreen> {
               'State: ${_stateMachine.state.name.toUpperCase()}';
         });
       });
+    });
+  }
+
+  void _startServerAnalysis() {
+    _serverAnalysisTimer = Timer.periodic(const Duration(milliseconds: 500), (_) async {
+      if (_isAnalyzing || _controller == null || !_controller!.value.isInitialized) return;
+      _isAnalyzing = true;
+      try {
+        final xFile = await _controller!.takePicture();
+        final bytes = await xFile.readAsBytes();
+        final result = await _eventService.analyzeFrame(bytes);
+        if (result != null && mounted) {
+          final ear = result['avg_ear'];
+          final mar = result['mar'];
+          final eyesClosed = result['eyes_closed'] == true;
+          final yawning = result['yawning'] == true;
+          _throttledSetState(() {
+            _serverDebugText = ear != null
+                ? 'Server EAR: ${(ear as num).toStringAsFixed(3)} | MAR: ${(mar as num).toStringAsFixed(3)}\n'
+                  'Eyes closed: $eyesClosed | Yawning: $yawning'
+                : 'Server: No face';
+          });
+        }
+      } catch (_) {}
+      _isAnalyzing = false;
     });
   }
 
@@ -172,6 +202,7 @@ class _CameraScreenState extends State<CameraScreen> {
 
   @override
   void dispose() {
+    _serverAnalysisTimer?.cancel();
     _controller?.dispose();
     _detectorService.dispose();
     _alarmPlayer.dispose();
@@ -214,10 +245,10 @@ class _CameraScreenState extends State<CameraScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                _debugText,
+                '$_debugText${_serverDebugText.isNotEmpty ? '\n---\n$_serverDebugText' : ''}',
                 style: const TextStyle(
                   color: Colors.greenAccent,
-                  fontSize: 16,
+                  fontSize: 14,
                   fontFamily: 'monospace',
                 ),
               ),
