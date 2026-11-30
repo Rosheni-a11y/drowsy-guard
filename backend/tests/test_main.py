@@ -1,4 +1,7 @@
+import io
 import pytest
+import numpy as np
+import cv2
 from fastapi.testclient import TestClient
 
 from app.main import app, events
@@ -68,3 +71,15 @@ def test_list_events_newest_first():
     assert len(data) == 2
     assert data[0]["type"] == "eyes_closed"
     assert data[1]["type"] == "head_down"
+
+
+def test_analyze_no_face():
+    img = np.zeros((100, 100, 3), dtype=np.uint8)
+    _, buf = cv2.imencode(".jpg", img)
+    response = client.post(
+        "/analyze",
+        files={"file": ("test.jpg", io.BytesIO(buf.tobytes()), "image/jpeg")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["face_detected"] is False
