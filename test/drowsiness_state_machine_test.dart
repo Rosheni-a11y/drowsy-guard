@@ -50,13 +50,13 @@ void main() {
     sm.update(faceDetected: true, leftEyeOpen: 0.1, rightEyeOpen: 0.1, headX: 0, now: now.add(const Duration(seconds: 1)));
     expect(sm.state, DrowsinessState.warning);
 
-    // Open eyes — fill smoothing window with open values
+    // Open eyes — flush smoothing window fully with open values
     final openTime = now.add(const Duration(seconds: 2));
-    for (var i = 0; i < 4; i++) {
-      sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, now: openTime.add(Duration(milliseconds: i * 100)));
+    for (var i = 0; i < 8; i++) {
+      sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, now: openTime.add(Duration(milliseconds: i * 50)));
     }
-    // 0.5 seconds with eyes open
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, now: openTime.add(const Duration(milliseconds: 600)));
+    // 0.5+ seconds after eyes opened
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, now: openTime.add(const Duration(seconds: 1)));
     expect(sm.state, DrowsinessState.alert);
   });
 
@@ -105,13 +105,16 @@ void main() {
   });
 
   test('goes to warning after 2 yawns in 30 seconds', () {
+    // First update to initialize eyesOpenSince
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, now: now);
+
     // Yawn 1
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, isMouthOpen: true, now: now);
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, isMouthOpen: false, now: now.add(const Duration(seconds: 3)));
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, isMouthOpen: true, now: now.add(const Duration(milliseconds: 100)));
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, isMouthOpen: false, now: now.add(const Duration(milliseconds: 200)));
     expect(sm.state, DrowsinessState.alert);
 
-    // Yawn 2 — triggers warning
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, isMouthOpen: true, now: now.add(const Duration(seconds: 10)));
+    // Yawn 2 — triggers warning (keep mouth open so yawningFrequently stays true)
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, isMouthOpen: true, now: now.add(const Duration(milliseconds: 300)));
     expect(sm.state, DrowsinessState.warning);
   });
 }
