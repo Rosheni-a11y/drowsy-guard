@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import List
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel
 
 app = FastAPI(title="Drowsy Guard API")
@@ -51,3 +51,11 @@ def create_event(event: EventIn):
 @app.get("/events", response_model=List[EventOut])
 def list_events():
     return sorted(events, key=lambda e: e.timestamp, reverse=True)
+
+
+@app.post("/analyze")
+async def analyze_frame(file: UploadFile = File(...)):
+    from app.analysis import analyze_frame as do_analysis
+    image_bytes = await file.read()
+    result = do_analysis(image_bytes)
+    return result
