@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 class EventService {
@@ -23,6 +24,28 @@ class EventService {
       return response.statusCode == 201;
     } catch (e) {
       return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> analyzeFrame(Uint8List jpegBytes) async {
+    try {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/analyze'),
+      );
+      request.files.add(http.MultipartFile.fromBytes(
+        'file',
+        jpegBytes,
+        filename: 'frame.jpg',
+      ));
+      final streamed = await request.send().timeout(const Duration(seconds: 5));
+      final response = await http.Response.fromStream(streamed);
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+      return null;
+    } catch (e) {
+      return null;
     }
   }
 }
