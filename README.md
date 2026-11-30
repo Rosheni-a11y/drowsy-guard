@@ -4,10 +4,13 @@ Real-time driver drowsiness detection app built with Flutter and FastAPI. Uses t
 
 ## Features
 
+- **Dual detection pipeline** — on-device ML Kit for real-time alerts + server-side MediaPipe Face Mesh for precise EAR/MAR analysis
 - **Real-time face detection** using Google ML Kit
+- **Server-side face analysis** using OpenCV + MediaPipe (468-landmark Face Mesh)
+- **Eye Aspect Ratio (EAR)** calculation from MediaPipe landmarks for accurate eye closure detection
+- **Mouth Aspect Ratio (MAR)** calculation for yawn detection
 - **Eye closure detection** with hysteresis and smoothing to prevent false alarms
 - **Head position monitoring** — detects head tilt, turn, and nodding off
-- **Yawn detection** via mouth landmark distance
 - **Multi-level alerts** — warning (yellow + beep) and danger (red + alarm + vibration)
 - **Drowsiness state machine** — transitions between alert, warning, danger, and no-face states
 - **Trip history** — logs drowsiness events to the backend and displays them
@@ -18,7 +21,8 @@ Real-time driver drowsiness detection app built with Flutter and FastAPI. Uses t
 | Layer | Technology |
 |-------|-----------|
 | Mobile App | Flutter (Dart) |
-| Face Detection | Google ML Kit |
+| Face Detection (on-device) | Google ML Kit |
+| Face Analysis (server) | OpenCV + MediaPipe Face Mesh |
 | Backend API | FastAPI (Python) |
 | Containerization | Docker |
 | CI/CD | GitHub Actions |
@@ -31,15 +35,16 @@ Real-time driver drowsiness detection app built with Flutter and FastAPI. Uses t
 |                   |  POST /events     |                   |
 |   Flutter App     | ----------------> |   FastAPI Backend  |
 |   (Android)       |  GET /events      |   (Docker)        |
+|                   |  POST /analyze    |                   |
 |                   | <---------------- |                   |
 +-------------------+                   +-------------------+
         |                                       |
         v                                       v
-  Google ML Kit                          In-memory storage
-  - Face detection                       - Event logging
-  - Eye probability                      - Trip history
-  - Head Euler angles
-  - Mouth landmarks
+  Google ML Kit                     OpenCV + MediaPipe Face Mesh
+  - Face detection                  - 468 facial landmarks
+  - Eye probability                 - EAR (Eye Aspect Ratio)
+  - Head Euler angles               - MAR (Mouth Aspect Ratio)
+  - Mouth landmarks                 - In-memory event storage
 ```
 
 ## Project Structure
@@ -58,7 +63,8 @@ drowsy-guard/
 │       └── event_service.dart       # HTTP client for backend
 ├── backend/
 │   ├── app/
-│   │   └── main.py                  # FastAPI endpoints
+│   │   ├── main.py                  # FastAPI endpoints
+│   │   └── analysis.py              # MediaPipe face analysis (EAR/MAR)
 │   ├── tests/
 │   │   └── test_main.py             # API tests (pytest)
 │   ├── Dockerfile
@@ -126,6 +132,7 @@ pytest -v
 | GET | `/health` | Health check |
 | POST | `/events` | Log a drowsiness event |
 | GET | `/events` | List all events (newest first) |
+| POST | `/analyze` | Analyze a camera frame (multipart JPEG) — returns EAR, MAR, eyes_closed, yawning |
 
 ### Event Types
 
@@ -163,7 +170,7 @@ pytest -v
 
 ## Future Improvements
 
-- OpenCV or YOLO integration for better eye/yawn detection with glasses
+- ~~OpenCV or YOLO integration for better eye/yawn detection with glasses~~ ✅ Done
 - SQLite/PostgreSQL for persistent event storage
 - Driver profile and trip summaries
 - Cloud deployment (AWS/GCP)
