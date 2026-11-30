@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:vibration/vibration.dart';
 import '../services/face_detector_service.dart';
 import '../logic/drowsiness_state_machine.dart';
+import '../services/event_service.dart';
 
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
@@ -22,11 +23,13 @@ class _CameraScreenState extends State<CameraScreen> {
   final FaceDetectorService _detectorService = FaceDetectorService();
   final DrowsinessStateMachine _stateMachine = DrowsinessStateMachine();
   final AudioPlayer _alarmPlayer = AudioPlayer();
+  final EventService _eventService = EventService();
 
   String _debugText = 'Waiting for face...';
   Color _backgroundColor = Colors.green;
   DrowsinessState _lastState = DrowsinessState.alert;
   DateTime _lastUiUpdate = DateTime.now();
+  DateTime? _eventStartTime;
 
   @override
   void initState() {
@@ -120,7 +123,27 @@ class _CameraScreenState extends State<CameraScreen> {
 
   void _handleState(DrowsinessState state) {
     if (state == _lastState) return;
+    final previousState = _lastState;
     _lastState = state;
+
+    // Send event when leaving warning/danger
+    if (previousState == DrowsinessState.warning ||
+        previousState == DrowsinessState.danger) {
+      if (_eventStartTime != null) {
+        final duration =
+            DateTime.now().difference(_eventStartTime!).inMilliseconds / 1000;
+        final type = previousState == DrowsinessState.danger
+            ? 'eyes_closed'
+            : 'head_down';
+        _eventService.sendEvent(type: type, durationSeconds: duration);
+      }
+      _eventStartTime = null;
+    }
+
+    // Track when entering warning/danger
+    if (state == DrowsinessState.warning || state == DrowsinessState.danger) {
+      _eventStartTime ??= DateTime.now();
+    }
 
     switch (state) {
       case DrowsinessState.alert:
