@@ -6,6 +6,7 @@ class FaceDetectorService {
   final FaceDetector _faceDetector = FaceDetector(
     options: FaceDetectorOptions(
       enableClassification: true,
+      enableLandmarks: true,
       enableTracking: true,
       performanceMode: FaceDetectorMode.fast,
     ),

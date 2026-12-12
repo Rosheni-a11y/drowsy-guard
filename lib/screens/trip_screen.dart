@@ -28,9 +28,10 @@ class _TripScreenState extends State<TripScreen> {
     });
 
     try {
-      final response = await http.get(
-        Uri.parse('${EventService().baseUrl}/events'),
-      );
+      final url = '${EventService().baseUrl}/events';
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
@@ -40,13 +41,13 @@ class _TripScreenState extends State<TripScreen> {
         });
       } else {
         setState(() {
-          _error = 'Failed to load events';
+          _error = 'Server returned ${response.statusCode}';
           _isLoading = false;
         });
       }
     } catch (e) {
       setState(() {
-        _error = 'Cannot connect to server';
+        _error = 'Connection failed: $e';
         _isLoading = false;
       });
     }
@@ -60,6 +61,8 @@ class _TripScreenState extends State<TripScreen> {
         return Icons.arrow_downward;
       case 'no_face':
         return Icons.face_retouching_off;
+      case 'yawning':
+        return Icons.air;
       default:
         return Icons.warning;
     }
@@ -68,14 +71,166 @@ class _TripScreenState extends State<TripScreen> {
   Color _colorForType(String type) {
     switch (type) {
       case 'eyes_closed':
-        return Colors.red;
+        return Colors.redAccent;
       case 'head_down':
-        return Colors.orange;
+        return Colors.orangeAccent;
       case 'no_face':
         return Colors.grey;
+      case 'yawning':
+        return Colors.amberAccent;
       default:
         return Colors.yellow;
     }
+  }
+
+  String _labelForType(String type) {
+    switch (type) {
+      case 'eyes_closed':
+        return 'Eyes Closed';
+      case 'head_down':
+        return 'Head Down';
+      case 'no_face':
+        return 'No Face';
+      case 'yawning':
+        return 'Yawning';
+      default:
+        return type;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0D0D0D),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _fetchEvents,
+          color: Colors.cyanAccent,
+          child: CustomScrollView(
+            slivers: [
+              _buildHeader(),
+              if (_isLoading)
+                const SliverFillRemaining(
+                  child: Center(
+                    child: CircularProgressIndicator(color: Colors.cyanAccent),
+                  ),
+                )
+              else if (_error.isNotEmpty)
+                SliverFillRemaining(child: _buildError())
+              else if (_events.isEmpty)
+                SliverFillRemaining(child: _buildEmpty())
+              else ...[
+                SliverToBoxAdapter(child: _buildHabitsCard()),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+                    child: Text(
+                      'Recent Events (${_events.length})',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                ),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => _buildEventTile(_events[index]),
+                    childCount: _events.length,
+                  ),
+                ),
+                const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
+        child: Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Trip History',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.refresh, color: Colors.white54),
+              onPressed: _fetchEvents,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.cloud_off, color: Colors.white24, size: 64),
+            const SizedBox(height: 16),
+            Text(
+              _error,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 14),
+            ),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: _fetchEvents,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Retry'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.cyanAccent,
+                side: const BorderSide(color: Colors.cyanAccent),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmpty() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.drive_eta, color: Colors.white24, size: 64),
+          SizedBox(height: 16),
+          Text(
+            'No events yet',
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600),
+          ),
+          SizedBox(height: 8),
+          Text(
+            'Start a monitoring session to see alerts here',
+            style: TextStyle(color: Colors.white38, fontSize: 14),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildHabitsCard() {
@@ -96,7 +251,7 @@ class _TripScreenState extends State<TripScreen> {
     typeCounts.forEach((type, count) {
       if (count > mostCount) {
         mostCount = count;
-        mostCommon = type.replaceAll('_', ' ');
+        mostCommon = _labelForType(type);
       }
     });
 
@@ -105,7 +260,7 @@ class _TripScreenState extends State<TripScreen> {
     hourCounts.forEach((hour, count) {
       if (count > peakCount) {
         peakCount = count;
-        final h = hour > 12 ? hour - 12 : hour;
+        final h = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
         final ampm = hour >= 12 ? 'PM' : 'AM';
         peakTime = '$h:00 $ampm';
       }
@@ -115,129 +270,165 @@ class _TripScreenState extends State<TripScreen> {
         ? (totalDuration / _events.length).toStringAsFixed(1)
         : '0.0';
 
-    return Card(
-      color: Colors.grey[850],
-      margin: const EdgeInsets.all(12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.cyanAccent.withValues(alpha: 0.08),
+              Colors.blueAccent.withValues(alpha: 0.05),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border:
+              Border.all(color: Colors.cyanAccent.withValues(alpha: 0.15)),
+        ),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Drowsiness Habits',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+            const Row(
+              children: [
+                Icon(Icons.insights, color: Colors.cyanAccent, size: 20),
+                SizedBox(width: 8),
+                Text(
+                  'Drowsiness Habits',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                _statBox('Most Common', mostCommon, Colors.amberAccent),
+                const SizedBox(width: 12),
+                _statBox('Avg Duration', '${avgDuration}s', Colors.cyanAccent),
+              ],
             ),
             const SizedBox(height: 12),
-            _habitRow(Icons.repeat, 'Most common', mostCommon.toUpperCase(), Colors.amber),
-            _habitRow(Icons.timer, 'Avg duration', '${avgDuration}s', Colors.cyan),
-            _habitRow(Icons.schedule, 'Peak drowsy time', peakTime, Colors.orange),
-            _habitRow(Icons.warning_amber, 'Total events', '${_events.length}', Colors.red),
+            Row(
+              children: [
+                _statBox('Peak Time', peakTime, Colors.orangeAccent),
+                const SizedBox(width: 12),
+                _statBox(
+                    'Total Events', '${_events.length}', Colors.redAccent),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _habitRow(IconData icon, String label, String value, Color color) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 12),
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 14)),
-          const Spacer(),
-          Text(value, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.bold)),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: const Text('Trip History'),
-        backgroundColor: Colors.black,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _fetchEvents,
-          ),
-        ],
-      ),
-      body: _buildBody(),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_error.isNotEmpty) {
-      return Center(
+  Widget _statBox(String label, String value, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_error, style: const TextStyle(color: Colors.white70, fontSize: 16)),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: _fetchEvents,
-              child: const Text('Retry'),
+            Text(
+              label,
+              style: const TextStyle(
+                  color: Colors.white38,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              style: TextStyle(
+                  color: color, fontSize: 16, fontWeight: FontWeight.bold),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    if (_events.isEmpty) {
-      return const Center(
-        child: Text(
-          'No events yet.\nStart driving to see alerts here.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white70, fontSize: 16),
+  Widget _buildEventTile(Map<String, dynamic> event) {
+    final type = event['type'] as String;
+    final duration = (event['duration_seconds'] as num).toStringAsFixed(1);
+    final timestamp = DateTime.parse(event['timestamp']).toLocal();
+    final timeStr =
+        '${timestamp.hour.toString().padLeft(2, '0')}:${timestamp.minute.toString().padLeft(2, '0')}';
+    final dateStr =
+        '${timestamp.day}/${timestamp.month}/${timestamp.year}';
+    final color = _colorForType(type);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(12),
         ),
-      );
-    }
-
-    return ListView.builder(
-      itemCount: _events.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) return _buildHabitsCard();
-        index -= 1;
-        final event = _events[index];
-        final type = event['type'] as String;
-        final duration = (event['duration_seconds'] as num).toStringAsFixed(1);
-        final timestamp = DateTime.parse(event['timestamp']).toLocal();
-        final timeStr =
-            '${timestamp.hour.toString().padLeft(2, '0')}:${timestamp.minute.toString().padLeft(2, '0')}:${timestamp.second.toString().padLeft(2, '0')}';
-
-        return Card(
-          color: Colors.grey[900],
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: ListTile(
-            leading: Icon(_iconForType(type), color: _colorForType(type), size: 32),
-            title: Text(
-              type.replaceAll('_', ' ').toUpperCase(),
-              style: TextStyle(color: _colorForType(type), fontWeight: FontWeight.bold),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(_iconForType(type), color: color, size: 22),
             ),
-            subtitle: Text(
-              'Duration: ${duration}s',
-              style: const TextStyle(color: Colors.white70),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _labelForType(type),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${duration}s duration',
+                    style:
+                        const TextStyle(color: Colors.white38, fontSize: 12),
+                  ),
+                ],
+              ),
             ),
-            trailing: Text(
-              timeStr,
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  timeStr,
+                  style:
+                      const TextStyle(color: Colors.white54, fontSize: 13),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  dateStr,
+                  style:
+                      const TextStyle(color: Colors.white24, fontSize: 11),
+                ),
+              ],
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 }
