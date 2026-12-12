@@ -8,26 +8,27 @@ class EventService {
   factory EventService() => _instance;
   EventService._internal();
 
-  static const String _key = 'server_ip';
-  static const String defaultIp = '10.0.2.2';
-  static const int defaultPort = 8000;
+  static const String _key = 'server_url';
+  static const String defaultUrl = 'https://drowsy-guard-mmxw.onrender.com';
 
-  String _ip = defaultIp;
-  final int _port = defaultPort;
+  String _serverUrl = defaultUrl;
 
-  String get baseUrl => 'http://$_ip:$_port';
-  String get ip => _ip;
-  int get port => _port;
+  String get baseUrl => _serverUrl;
+  String get serverUrl => _serverUrl;
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-    _ip = prefs.getString(_key) ?? defaultIp;
+    _serverUrl = prefs.getString(_key) ?? defaultUrl;
+  }
+
+  Future<void> setServerUrl(String url) async {
+    _serverUrl = url.endsWith('/') ? url.substring(0, url.length - 1) : url;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, _serverUrl);
   }
 
   Future<void> setIp(String ip) async {
-    _ip = ip;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, ip);
+    await setServerUrl('http://$ip:8000');
   }
 
   Future<bool> testConnection() async {
