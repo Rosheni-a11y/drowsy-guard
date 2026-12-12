@@ -71,50 +71,7 @@ class _CameraScreenState extends State<CameraScreen> {
     _controller!.startImageStream((image) {
       _detectorService.processImage(image, _camera!).then((faces) {
         if (!mounted) return;
-
-        if (faces.isEmpty) {
-          _stateMachine.update(faceDetected: false);
-          _handleState(_stateMachine.state);
-          _throttledSetState(() => _debugText = 'No face detected');
-          return;
-        }
-
-        final face = faces.first;
-        final leftEye = face.leftEyeOpenProbability ?? -1;
-        final rightEye = face.rightEyeOpenProbability ?? -1;
-        final headX = face.headEulerAngleX ?? 0;
-        final headY = face.headEulerAngleY ?? 0;
-        final headZ = face.headEulerAngleZ ?? 0;
-
-        // Calculate mouth open (yawning)
-        bool isMouthOpen = false;
-        final noseBase = face.landmarks[FaceLandmarkType.noseBase];
-        final bottomMouth = face.landmarks[FaceLandmarkType.bottomMouth];
-        if (noseBase != null && bottomMouth != null) {
-          final distance = (bottomMouth.position.y - noseBase.position.y).abs();
-          isMouthOpen = distance > 35;
-        }
-
-        _stateMachine.update(
-          faceDetected: true,
-          leftEyeOpen: leftEye,
-          rightEyeOpen: rightEye,
-          headX: headX,
-          headY: headY,
-          headZ: headZ,
-          isMouthOpen: isMouthOpen,
-        );
-
-        _handleState(_stateMachine.state);
-
-        _throttledSetState(() {
-          _debugText = 'Left eye: ${leftEye.toStringAsFixed(2)}\n'
-              'Right eye: ${rightEye.toStringAsFixed(2)}\n'
-              'Best eye: ${_stateMachine.smoothedEyeValue.toStringAsFixed(2)} (< 0.40 = closed)\n'
-              'Head X: ${headX.toStringAsFixed(1)} Y: ${headY.toStringAsFixed(1)} Z: ${headZ.toStringAsFixed(1)}\n'
-              'Mouth open: $isMouthOpen\n'
-              'State: ${_stateMachine.state.name.toUpperCase()}';
-        });
+        _processMLKitFaces(faces);
       });
     });
   }

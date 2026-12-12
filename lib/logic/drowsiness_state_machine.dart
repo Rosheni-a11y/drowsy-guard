@@ -34,14 +34,47 @@ class DrowsinessStateMachine {
   double get smoothedEyeValue =>
       _eyeHistory.isEmpty ? 1.0 : _eyeHistory.reduce((a, b) => a + b) / _eyeHistory.length;
 
+  // Drowsiness score: 0.0 (fully alert) to 1.0 (very drowsy)
+  double get drowsinessScore {
+    double score = 0.0;
+    final eyeVal = smoothedEyeValue;
+    if (eyeVal < eyeCloseThreshold) {
+      score += 0.4;
+    } else if (eyeVal < eyeOpenThreshold) {
+      score += 0.2;
+    }
+    if (_yawnTimestamps.length >= yawnThreshold) score += 0.3;
+    if (_headDownSince != null) score += 0.2;
+    if (serverEyesClosed) score += 0.1;
+    return score.clamp(0.0, 1.0);
+  }
+
   // Head angles — these are absolute thresholds
   // Normal head X is around 5-15, so down is below -20, back is above 30
   static const double headDownAngle = -20.0;
-  static const double headBackAngle = 30.0;
+  static const double headBackAngle = 20.0;
   static const double headTiltAngle = 15.0;
   static const double headTurnAngle = 20.0;
   static const double yawnThreshold = 2;
   static const double yawnWindowSeconds = 30;
+
+  // Server-side analysis results (updated externally)
+  double? serverEar;
+  double? serverMar;
+  bool serverEyesClosed = false;
+  bool serverYawning = false;
+
+  void updateServerResults({
+    double? ear,
+    double? mar,
+    bool eyesClosed = false,
+    bool yawning = false,
+  }) {
+    serverEar = ear;
+    serverMar = mar;
+    serverEyesClosed = eyesClosed;
+    serverYawning = yawning;
+  }
 
   void update({
     required bool faceDetected,
@@ -55,29 +88,13 @@ class DrowsinessStateMachine {
   }) {
     final time = now ?? DateTime.now();
 
-    // No face detected — likely head dropped or turned away
+    // No face detected — just show noFace state, don't escalate
     if (!faceDetected) {
       _eyesClosedSince = null;
       _headDownSince = null;
       _eyesOpenSince = null;
-
       _noFaceSince ??= time;
-      final noFaceDuration = time.difference(_noFaceSince!).inMilliseconds / 1000;
-
-      if (noFaceDuration >= noFaceThreshold) {
-        // No face for 2 seconds is suspicious — treat as warning
-        if (_state == DrowsinessState.warning) {
-          final wd = _warningSince != null
-              ? time.difference(_warningSince!).inMilliseconds / 1000
-              : 0.0;
-          if (wd >= dangerThreshold) {
-            _state = DrowsinessState.danger;
-          }
-        } else if (_state != DrowsinessState.danger) {
-          _warningSince ??= time;
-          _state = DrowsinessState.warning;
-        }
-      }
+      _state = DrowsinessState.noFace;
       return;
     }
 
@@ -86,7 +103,28 @@ class DrowsinessStateMachine {
 
     final leftOpen = leftEyeOpen ?? 0.0;
     final rightOpen = rightEyeOpen ?? 0.0;
-    final bestEye = leftOpen > rightOpen ? leftOpen : rightOpen;
+    double bestEye = leftOpen > rightOpen ? leftOpen : rightOpen;
+
+    // If server EAR is available, blend it with ML Kit for better accuracy
+    // Server EAR range ~0.15-0.35, ML Kit eye prob ~0.0-1.0
+    // Convert server EAR to ML Kit scale: EAR 0.21 ≈ eyes closed (0.0), EAR 0.30+ ≈ open (1.0)
+    if (serverEar != null) {
+      final normalizedServerEye = ((serverEar! - 0.15) / 0.20).clamp(0.0, 1.0);
+      bestEye = bestEye * 0.5 + normalizedServerEye * 0.5;
+    }
+
+    // Head positions — check before eye smoothing
+    final xAngle = headX ?? 0.0;
+    final headDown = xAngle < headDownAngle;
+    final headBack = xAngle > headBackAngle;
+    final headTilted = (headZ ?? 0).abs() > headTiltAngle;
+    final headTurned = (headY ?? 0).abs() > headTurnAngle;
+    final anyHeadProblem = headDown || headBack || headTilted || headTurned;
+
+    // When head is down or back, eyes aren't visible — force closed
+    if (headDown || headBack) {
+      bestEye = 0.1;
+    }
 
     // Smooth eye readings
     _eyeHistory.add(bestEye);
@@ -106,14 +144,6 @@ class DrowsinessStateMachine {
       }
     }
     final eyesClosed = _eyesCurrentlyClosed;
-
-    // Head positions
-    final xAngle = headX ?? 0.0;
-    final headDown = xAngle < headDownAngle;
-    final headBack = xAngle > headBackAngle;
-    final headTilted = (headZ ?? 0).abs() > headTiltAngle;
-    final headTurned = (headY ?? 0).abs() > headTurnAngle;
-    final anyHeadProblem = headDown || headBack || headTilted || headTurned;
 
     // Track eyes
     if (eyesClosed) {
@@ -145,11 +175,14 @@ class DrowsinessStateMachine {
       _headTurnSince = null;
     }
 
+    // Combine yawn detection from both sources
+    final isYawning = isMouthOpen || serverYawning;
+
     // Track yawns
-    if (isMouthOpen && !_wasYawning) {
+    if (isYawning && !_wasYawning) {
       _yawnTimestamps.add(time);
     }
-    _wasYawning = isMouthOpen;
+    _wasYawning = isYawning;
     _yawnTimestamps.removeWhere(
       (t) => time.difference(t).inSeconds > yawnWindowSeconds,
     );
@@ -218,5 +251,9 @@ class DrowsinessStateMachine {
     _warningSince = null;
     _eyesCurrentlyClosed = false;
     _eyeHistory.clear();
+    serverEar = null;
+    serverMar = null;
+    serverEyesClosed = false;
+    serverYawning = false;
   }
 }
