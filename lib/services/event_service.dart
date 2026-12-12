@@ -1,11 +1,45 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class EventService {
-  final String baseUrl;
+  static final EventService _instance = EventService._internal();
+  factory EventService() => _instance;
+  EventService._internal();
 
-  EventService({this.baseUrl = 'http://10.0.2.2:8000'});
+  static const String _key = 'server_ip';
+  static const String defaultIp = '10.0.2.2';
+  static const int defaultPort = 8000;
+
+  String _ip = defaultIp;
+  int _port = defaultPort;
+
+  String get baseUrl => 'http://$_ip:$_port';
+  String get ip => _ip;
+  int get port => _port;
+
+  Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    _ip = prefs.getString(_key) ?? defaultIp;
+  }
+
+  Future<void> setIp(String ip) async {
+    _ip = ip;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, ip);
+  }
+
+  Future<bool> testConnection() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/health'))
+          .timeout(const Duration(seconds: 3));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<bool> sendEvent({
     required String type,

@@ -3,14 +3,22 @@ import pytest
 import numpy as np
 import cv2
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
-from app.main import app, events
+from app.main import app
+from app.database import Base, engine as async_engine, DATABASE_URL
 
 
 @pytest.fixture(autouse=True)
-def clear_events():
-    events.clear()
+def clean_db():
+    sync_url = DATABASE_URL.replace("+aiosqlite", "")
+    sync_engine = create_engine(sync_url)
+    Base.metadata.create_all(sync_engine)
+    with sync_engine.connect() as conn:
+        conn.execute(text("DELETE FROM events"))
+        conn.commit()
     yield
+    sync_engine.dispose()
 
 
 client = TestClient(app)

@@ -1,14 +1,27 @@
+from contextlib import asynccontextmanager
 from datetime import datetime
 from enum import Enum
 from typing import List
 
 from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel
+from sqlalchemy import select
 
-app = FastAPI(title="Drowsy Guard API")
+from app.database import async_session, init_db, EventRecord
 
 
-# --- Models ---
+# --- Lifespan: runs on startup ---
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_db()
+    yield
+
+
+app = FastAPI(title="Drowsy Guard API", lifespan=lifespan)
+
+
+# --- Pydantic models (for request/response validation) ---
 
 class EventType(str, Enum):
     eyes_closed = "eyes_closed"
@@ -27,12 +40,6 @@ class EventOut(EventIn):
     id: int
 
 
-# --- In-memory storage ---
-
-events: List[EventOut] = []
-next_id: int = 1
-
-
 # --- Endpoints ---
 
 @app.get("/health")
@@ -41,17 +48,40 @@ def health():
 
 
 @app.post("/events", response_model=EventOut, status_code=201)
-def create_event(event: EventIn):
-    global next_id
-    saved = EventOut(id=next_id, **event.model_dump())
-    events.append(saved)
-    next_id += 1
-    return saved
+async def create_event(event: EventIn):
+    async with async_session() as session:
+        record = EventRecord(
+            timestamp=event.timestamp,
+            type=event.type.value,
+            duration_seconds=event.duration_seconds,
+        )
+        session.add(record)
+        await session.commit()
+        await session.refresh(record)
+        return EventOut(
+            id=record.id,
+            timestamp=record.timestamp,
+            type=record.type,
+            duration_seconds=record.duration_seconds,
+        )
 
 
 @app.get("/events", response_model=List[EventOut])
-def list_events():
-    return sorted(events, key=lambda e: e.timestamp, reverse=True)
+async def list_events():
+    async with async_session() as session:
+        result = await session.execute(
+            select(EventRecord).order_by(EventRecord.timestamp.desc())
+        )
+        records = result.scalars().all()
+        return [
+            EventOut(
+                id=r.id,
+                timestamp=r.timestamp,
+                type=r.type,
+                duration_seconds=r.duration_seconds,
+            )
+            for r in records
+        ]
 
 
 @app.post("/analyze")

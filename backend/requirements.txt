@@ -8,3 +8,5 @@ numpy==1.26.4
 mediapipe==0.10.21
 python-multipart==0.0.20
 scipy==1.13.1
+sqlalchemy==2.0.36
+aiosqlite==0.20.0
