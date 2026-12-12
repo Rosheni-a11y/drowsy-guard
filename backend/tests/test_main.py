@@ -16,6 +16,7 @@ def clean_db():
     Base.metadata.create_all(sync_engine)
     with sync_engine.connect() as conn:
         conn.execute(text("DELETE FROM events"))
+        conn.execute(text("DELETE FROM trips"))
         conn.commit()
     yield
     sync_engine.dispose()
@@ -82,6 +83,12 @@ def test_list_events_newest_first():
 
 
 def test_analyze_no_face():
+    try:
+        import mediapipe as mp
+        _ = mp.solutions.face_mesh
+    except (ImportError, AttributeError):
+        pytest.skip("mediapipe.solutions not available in this environment")
+
     img = np.zeros((100, 100, 3), dtype=np.uint8)
     _, buf = cv2.imencode(".jpg", img)
     response = client.post(
@@ -91,3 +98,45 @@ def test_analyze_no_face():
     assert response.status_code == 200
     data = response.json()
     assert data["face_detected"] is False
+
+
+def test_create_trip():
+    response = client.post("/trips")
+    assert response.status_code == 201
+    data = response.json()
+    assert "id" in data
+    assert data["end_time"] is None
+
+
+def test_end_trip():
+    response = client.post("/trips")
+    trip_id = response.json()["id"]
+
+    response = client.patch(f"/trips/{trip_id}")
+    assert response.status_code == 200
+    assert response.json()["end_time"] is not None
+
+
+def test_list_trips():
+    client.post("/trips")
+    client.post("/trips")
+
+    response = client.get("/trips")
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+
+def test_event_with_trip():
+    trip = client.post("/trips").json()
+    body = {
+        "timestamp": "2026-11-24T08:15:30Z",
+        "type": "yawning",
+        "duration_seconds": 1.5,
+        "trip_id": trip["id"],
+    }
+    response = client.post("/events", json=body)
+    assert response.status_code == 201
+    assert response.json()["trip_id"] == trip["id"]
+
+    trips = client.get("/trips").json()
+    assert len(trips[0]["events"]) == 1

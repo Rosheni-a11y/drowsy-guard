@@ -13,7 +13,7 @@ class EventService {
   static const int defaultPort = 8000;
 
   String _ip = defaultIp;
-  int _port = defaultPort;
+  final int _port = defaultPort;
 
   String get baseUrl => 'http://$_ip:$_port';
   String get ip => _ip;
