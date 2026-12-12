@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:vibration/vibration.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../services/face_detector_service.dart';
 import '../logic/drowsiness_state_machine.dart';
 import '../services/event_service.dart';
@@ -47,6 +48,12 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   Future<void> _initCamera() async {
+    final status = await Permission.camera.request();
+    if (!status.isGranted) {
+      setState(() => _error = 'Camera permission denied. Please enable it in Settings.');
+      return;
+    }
+
     final cameras = await availableCameras();
 
     _camera = cameras.firstWhere(
