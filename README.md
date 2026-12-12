@@ -7,7 +7,6 @@ Real-time driver drowsiness detection app built with Flutter and FastAPI. Uses t
 - **Real-time face detection** using Google ML Kit (on-device)
 - **Eye closure detection** with hysteresis and smoothing to prevent false alarms
 - **Head position monitoring** — detects head tilt, turn, and nodding off
-- **Yawn detection** via mouth landmark distance
 - **Multi-level alerts** — warning (yellow + beep) and danger (red + alarm + vibration)
 - **Drowsiness state machine** — transitions between alert, warning, danger, and no-face states
 - **Trip sessions** — start/stop trips to group drowsiness events together
