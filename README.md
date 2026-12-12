@@ -4,25 +4,29 @@ Real-time driver drowsiness detection app built with Flutter and FastAPI. Uses t
 
 ## Features
 
-- **Real-time face detection** using Google ML Kit
+- **Real-time face detection** using Google ML Kit (on-device)
 - **Eye closure detection** with hysteresis and smoothing to prevent false alarms
 - **Head position monitoring** — detects head tilt, turn, and nodding off
 - **Yawn detection** via mouth landmark distance
 - **Multi-level alerts** — warning (yellow + beep) and danger (red + alarm + vibration)
 - **Drowsiness state machine** — transitions between alert, warning, danger, and no-face states
-- **Trip history** — logs drowsiness events to the backend and displays them
-- **Dockerized backend** with CI/CD pipeline
+- **Trip sessions** — start/stop trips to group drowsiness events together
+- **Trip history** — expandable cards showing events per trip with drowsiness habit summaries
+- **Server-side analysis** — optional frame analysis via FastAPI backend for enhanced detection
+- **Configurable server URL** — connect to cloud (Render) or local backend
+- **Animated splash screen** with glowing shield icon
+- **Custom app icon** — shield with drowsy driver silhouette
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
 | Mobile App | Flutter (Dart) |
-| Face Detection | Google ML Kit |
+| Face Detection | Google ML Kit (on-device) |
 | Backend API | FastAPI (Python) |
-| Containerization | Docker |
+| Database | SQLite (aiosqlite + SQLAlchemy async) |
+| Hosting | Render (free tier) |
 | CI/CD | GitHub Actions |
-| Registry | GitHub Container Registry |
 
 ## Architecture
 
@@ -30,14 +34,14 @@ Real-time driver drowsiness detection app built with Flutter and FastAPI. Uses t
 +-------------------+       HTTP        +-------------------+
 |                   |  POST /events     |                   |
 |   Flutter App     | ----------------> |   FastAPI Backend  |
-|   (Android)       |  GET /events      |   (Docker)        |
+|   (Android)       |  GET /trips       |   (Render / Local) |
 |                   | <---------------- |                   |
 +-------------------+                   +-------------------+
         |                                       |
         v                                       v
-  Google ML Kit                          In-memory storage
-  - Face detection                       - Event logging
-  - Eye probability                      - Trip history
+  Google ML Kit                          SQLite database
+  - Face detection                       - Event persistence
+  - Eye probability                      - Trip sessions
   - Head Euler angles
   - Mouth landmarks
 ```
@@ -47,33 +51,40 @@ Real-time driver drowsiness detection app built with Flutter and FastAPI. Uses t
 ```
 drowsy-guard/
 ├── lib/
-│   ├── main.dart                    # App entry with bottom navigation
+│   ├── main.dart                    # App entry with splash screen
 │   ├── logic/
 │   │   └── drowsiness_state_machine.dart  # Core detection logic
 │   ├── screens/
-│   │   ├── camera_screen.dart       # Camera feed + alerts
-│   │   └── trip_screen.dart         # Trip history display
+│   │   ├── camera_screen.dart       # Camera feed + alerts + trip control
+│   │   ├── trip_screen.dart         # Trip history (expandable cards)
+│   │   ├── settings_screen.dart     # Server URL configuration
+│   │   └── splash_screen.dart       # Animated splash screen
 │   └── services/
 │       ├── face_detector_service.dart  # ML Kit wrapper
 │       └── event_service.dart       # HTTP client for backend
 ├── backend/
 │   ├── app/
-│   │   └── main.py                  # FastAPI endpoints
+│   │   └── main.py                  # FastAPI endpoints + SQLAlchemy models
 │   ├── tests/
 │   │   └── test_main.py             # API tests (pytest)
-│   ├── Dockerfile
-│   ├── .dockerignore
+│   ├── render.yaml                  # Render deployment config
 │   └── requirements.txt
-├── assets/sounds/
-│   ├── beep.wav                     # Warning sound
-│   └── alarm.wav                    # Danger alarm
+├── assets/
+│   ├── sounds/
+│   │   ├── beep.wav                 # Warning sound
+│   │   └── alarm.wav                # Danger alarm
+│   └── icon/
+│       ├── app_icon.png             # App icon
+│       └── app_icon_foreground.png  # Adaptive icon foreground
+├── android/app/
+│   ├── proguard-rules.pro           # ML Kit keep rules
+│   └── build.gradle.kts
 ├── test/
-│   ├── drowsiness_state_machine_test.dart  # Unit tests
+│   ├── drowsiness_state_machine_test.dart
 │   └── widget_test.dart
-├── .github/workflows/
-│   ├── ci.yml                       # Runs tests on push/PR
-│   └── cd.yml                       # Builds Docker image on merge to main
-└── docker-compose.yml
+└── .github/workflows/
+    ├── ci.yml                       # Tests on push/PR
+    └── cd.yml                       # Docker build on merge to main
 ```
 
 ## Setup
@@ -81,15 +92,14 @@ drowsy-guard/
 ### Prerequisites
 
 - Flutter SDK (stable channel)
-- Python 3.12
-- Docker Desktop (optional, for containerized backend)
+- Python 3.12+
 - Android device with front camera
 
 ### Flutter App
 
 ```bash
 flutter pub get
-flutter run --android-skip-build-dependency-validation
+flutter run
 ```
 
 ### Backend (local)
@@ -97,16 +107,24 @@ flutter run --android-skip-build-dependency-validation
 ```bash
 cd backend
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --host 0.0.0.0
 ```
 
 API docs available at `http://localhost:8000/docs`
 
-### Backend (Docker)
+### Backend (cloud)
 
-```bash
-docker compose up --build
+The backend is deployed on Render at:
 ```
+https://drowsy-guard-mmxw.onrender.com
+```
+
+This is the default server URL in the app. The free tier sleeps after 15 minutes of inactivity — the first request after sleep takes ~30 seconds to wake up.
+
+### Connecting the App
+
+- **Cloud (default)**: The app connects to the Render URL automatically
+- **Local server**: Go to Settings, enter your local server URL (e.g. `http://192.168.1.100:8000`), or use Auto-Find to discover it on your network
 
 ### Running Tests
 
@@ -119,6 +137,16 @@ cd backend
 pytest -v
 ```
 
+### Building Release APK
+
+```bash
+flutter build apk --release
+```
+
+The APK is generated at `build/app/outputs/flutter-apk/app-release.apk`.
+
+Release APKs are also available on the [GitHub Releases](https://github.com/Rosheni-Bolonne/drowsy-guard/releases) page.
+
 ## API Endpoints
 
 | Method | Endpoint | Description |
@@ -126,11 +154,18 @@ pytest -v
 | GET | `/health` | Health check |
 | POST | `/events` | Log a drowsiness event |
 | GET | `/events` | List all events (newest first) |
+| POST | `/trips` | Start a new trip |
+| PUT | `/trips/{id}/end` | End an active trip |
+| GET | `/trips` | List all trips with their events |
+| POST | `/analyze` | Analyze a camera frame (server-side) |
 
 ### Event Types
 
 - `eyes_closed` — Eyes closed for extended period
-- `head_down` — Head tilted down or turned away
+- `head_down` — Head tilted down (nodding off)
+- `head_tilt` — Head tilted sideways
+- `head_turn` — Head turned away from road
+- `yawning` — Yawn detected
 - `no_face` — No face detected by camera
 
 ## Detection Thresholds
@@ -146,27 +181,12 @@ pytest -v
 | Eye open | > 0.55 | Eye probability to trigger open (hysteresis) |
 | Yawn | 2 in 30s | Yawn count in time window |
 
-## Screenshots
-
-<!-- Add your screenshots here -->
-<!-- ![Monitor Screen](screenshots/monitor.png) -->
-<!-- ![Trip History](screenshots/trip_history.png) -->
-<!-- ![Warning State](screenshots/warning.png) -->
-<!-- ![Danger State](screenshots/danger.png) -->
-
 ## Known Limitations
 
 - ML Kit eye detection is less reliable with glasses (right eye often reads ~0.00)
 - Eye probability may report false high values when head is tilted down
-- Backend uses in-memory storage (data lost on restart)
-- Real phone testing requires PC and phone on same WiFi network
-
-## Future Improvements
-
-- OpenCV or YOLO integration for better eye/yawn detection with glasses
-- SQLite/PostgreSQL for persistent event storage
-- Driver profile and trip summaries
-- Cloud deployment (AWS/GCP)
+- Render free tier: server sleeps after 15 min inactivity, first request takes ~30s
+- Real phone testing with local server requires PC and phone on same WiFi network
 
 ## License
 

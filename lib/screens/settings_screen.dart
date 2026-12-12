@@ -11,7 +11,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _ipController = TextEditingController();
+  final _urlController = TextEditingController();
   bool _isTesting = false;
   bool _isScanning = false;
   String _status = '';
@@ -20,12 +20,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _ipController.text = EventService().ip;
+    _urlController.text = EventService().serverUrl;
   }
 
   @override
   void dispose() {
-    _ipController.dispose();
+    _urlController.dispose();
     super.dispose();
   }
 
@@ -70,10 +70,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _isScanning = false;
       if (found.isNotEmpty) {
-        _ipController.text = found.first;
+        final url = 'http://${found.first}:8000';
+        _urlController.text = url;
         _status = 'Found server at ${found.first}';
         _statusColor = Colors.greenAccent;
-        EventService().setIp(found.first);
+        EventService().setServerUrl(url);
       } else {
         _status = 'No server found on $subnet.*';
         _statusColor = Colors.redAccent;
@@ -84,7 +85,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<String?> _checkHost(String ip) async {
     try {
       final response = await http
-          .get(Uri.parse('http://$ip:${EventService.defaultPort}/health'))
+          .get(Uri.parse('http://$ip:8000/health'))
           .timeout(const Duration(seconds: 2));
       if (response.statusCode == 200) return ip;
     } catch (_) {}
@@ -92,8 +93,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _saveAndTest() async {
-    final ip = _ipController.text.trim();
-    if (ip.isEmpty) return;
+    final url = _urlController.text.trim();
+    if (url.isEmpty) return;
 
     setState(() {
       _isTesting = true;
@@ -101,7 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _statusColor = Colors.white54;
     });
 
-    await EventService().setIp(ip);
+    await EventService().setServerUrl(url);
     final ok = await EventService().testConnection();
 
     setState(() {
@@ -110,7 +111,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _status = 'Connected successfully';
         _statusColor = Colors.greenAccent;
       } else {
-        _status = 'Cannot reach server at $ip:${EventService.defaultPort}';
+        _status = 'Cannot reach server at $url';
         _statusColor = Colors.redAccent;
       }
     });
@@ -121,7 +122,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0D0D0D),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,18 +162,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'Enter your computer\'s IP address to connect the app to the backend server.',
+                      'Enter the server URL or use Auto-Find for local servers.',
                       style: TextStyle(color: Colors.white38, fontSize: 12),
                     ),
                     const SizedBox(height: 16),
                     TextField(
-                      controller: _ipController,
-                      style: const TextStyle(color: Colors.white, fontSize: 16),
-                      keyboardType: TextInputType.number,
+                      controller: _urlController,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      keyboardType: TextInputType.url,
                       decoration: InputDecoration(
-                        labelText: 'Server IP Address',
+                        labelText: 'Server URL',
                         labelStyle: const TextStyle(color: Colors.white38),
-                        hintText: '192.168.1.xxx',
+                        hintText: 'https://your-server.onrender.com',
                         hintStyle: const TextStyle(color: Colors.white24),
                         filled: true,
                         fillColor: Colors.white.withValues(alpha: 0.05),
@@ -184,9 +185,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           borderRadius: BorderRadius.circular(12),
                           borderSide: const BorderSide(color: Colors.cyanAccent),
                         ),
-                        prefixIcon: const Icon(Icons.wifi, color: Colors.white38),
-                        suffixText: ':${EventService.defaultPort}',
-                        suffixStyle: const TextStyle(color: Colors.white38),
+                        prefixIcon: const Icon(Icons.link, color: Colors.white38),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -204,7 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               )
                             : const Icon(Icons.search, size: 18),
-                        label: Text(_isScanning ? 'Scanning...' : 'Auto-Find Server'),
+                        label: Text(_isScanning ? 'Scanning...' : 'Auto-Find Local Server'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.cyanAccent,
                           side: const BorderSide(color: Colors.cyanAccent),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'screens/camera_screen.dart';
 import 'screens/trip_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/splash_screen.dart';
 import 'services/event_service.dart';
 
 void main() async {
@@ -18,8 +19,29 @@ class DrowsyGuardApp extends StatelessWidget {
     return MaterialApp(
       title: 'Drowsy Guard',
       theme: ThemeData.dark(),
-      home: const HomeScreen(),
+      home: const AppEntry(),
     );
+  }
+}
+
+class AppEntry extends StatefulWidget {
+  const AppEntry({super.key});
+
+  @override
+  State<AppEntry> createState() => _AppEntryState();
+}
+
+class _AppEntryState extends State<AppEntry> {
+  bool _splashDone = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_splashDone) {
+      return SplashScreen(
+        onFinished: () => setState(() => _splashDone = true),
+      );
+    }
+    return const HomeScreen();
   }
 }
 
