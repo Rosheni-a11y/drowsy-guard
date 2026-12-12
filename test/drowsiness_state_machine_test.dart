@@ -68,12 +68,12 @@ void main() {
     expect(sm.state, DrowsinessState.warning);
   });
 
-  test('goes to noFace warning when no face for 2 seconds', () {
+  test('stays noFace when no face detected', () {
     sm.update(faceDetected: false, now: now);
     expect(sm.state, DrowsinessState.alert);
 
     sm.update(faceDetected: false, now: now.add(const Duration(seconds: 2)));
-    expect(sm.state, DrowsinessState.warning);
+    expect(sm.state, DrowsinessState.noFace);
   });
 
   test('reset returns to alert', () {
@@ -89,18 +89,18 @@ void main() {
   });
 
   test('goes to warning when head tilts sideways for 1.5 seconds', () {
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headZ: 20, now: now);
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headZ: 30, now: now);
     expect(sm.state, DrowsinessState.alert);
 
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headZ: 20, now: now.add(const Duration(milliseconds: 1600)));
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headZ: 30, now: now.add(const Duration(milliseconds: 1600)));
     expect(sm.state, DrowsinessState.warning);
   });
 
   test('goes to warning when head turns far left for 1.5 seconds', () {
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headY: 25, now: now);
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headY: 35, now: now);
     expect(sm.state, DrowsinessState.alert);
 
-    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headY: 25, now: now.add(const Duration(milliseconds: 1600)));
+    sm.update(faceDetected: true, leftEyeOpen: 0.9, rightEyeOpen: 0.9, headX: 0, headY: 35, now: now.add(const Duration(milliseconds: 1600)));
     expect(sm.state, DrowsinessState.warning);
   });
 

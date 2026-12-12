@@ -14,6 +14,7 @@ class EventType(str, Enum):
     eyes_closed = "eyes_closed"
     head_down = "head_down"
     no_face = "no_face"
+    yawning = "yawning"
 
 
 class EventIn(BaseModel):

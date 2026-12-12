@@ -39,7 +39,7 @@ def test_create_event():
 def test_create_event_invalid_type():
     body = {
         "timestamp": "2026-11-24T08:15:30Z",
-        "type": "yawning",
+        "type": "invalid_type",
         "duration_seconds": 1.0,
     }
     response = client.post("/events", json=body)

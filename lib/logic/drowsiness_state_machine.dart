@@ -43,7 +43,7 @@ class DrowsinessStateMachine {
     } else if (eyeVal < eyeOpenThreshold) {
       score += 0.2;
     }
-    if (_yawnTimestamps.length >= yawnThreshold) score += 0.3;
+    if (_yawnTimestamps.length >= yawnWarningThreshold) score += 0.3;
     if (_headDownSince != null) score += 0.2;
     if (serverEyesClosed) score += 0.1;
     return score.clamp(0.0, 1.0);
@@ -51,11 +51,12 @@ class DrowsinessStateMachine {
 
   // Head angles — these are absolute thresholds
   // Normal head X is around 5-15, so down is below -20, back is above 30
-  static const double headDownAngle = -20.0;
-  static const double headBackAngle = 20.0;
-  static const double headTiltAngle = 15.0;
-  static const double headTurnAngle = 20.0;
-  static const double yawnThreshold = 2;
+  static const double headDownAngle = -10.0;
+  static const double headBackAngle = 18.0;
+  static const double headTiltAngle = 25.0;
+  static const double headTurnAngle = 30.0;
+  static const int yawnWarningThreshold = 2;
+  static const int yawnDangerThreshold = 3;
   static const double yawnWindowSeconds = 30;
 
   // Server-side analysis results (updated externally)
@@ -88,29 +89,52 @@ class DrowsinessStateMachine {
   }) {
     final time = now ?? DateTime.now();
 
-    // No face detected — just show noFace state, don't escalate
+    // No face detected — grace period then escalate (driver may be nodding off)
     if (!faceDetected) {
+      _noFaceSince ??= time;
+      final noFaceDuration = time.difference(_noFaceSince!).inMilliseconds / 1000;
+      if (noFaceDuration < 1.0) {
+        return;
+      }
       _eyesClosedSince = null;
       _headDownSince = null;
       _eyesOpenSince = null;
-      _noFaceSince ??= time;
       _state = DrowsinessState.noFace;
       return;
     }
 
-    // Face is detected — recover from noFace immediately
-    _noFaceSince = null;
+    // Face is detected — recover from noFace
+    if (_noFaceSince != null) {
+      final noFaceDuration = time.difference(_noFaceSince!).inMilliseconds / 1000;
+      _noFaceSince = null;
+      // Only reset if noFace lasted past the grace period (state actually changed due to noFace)
+      if (noFaceDuration >= 1.0) {
+        _eyeHistory.clear();
+        _eyesCurrentlyClosed = false;
+        _state = DrowsinessState.alert;
+        _warningSince = null;
+      }
+    }
 
-    final leftOpen = leftEyeOpen ?? 0.0;
-    final rightOpen = rightEyeOpen ?? 0.0;
-    double bestEye = leftOpen > rightOpen ? leftOpen : rightOpen;
+    final leftOpen = (leftEyeOpen != null && leftEyeOpen >= 0) ? leftEyeOpen : null;
+    final rightOpen = (rightEyeOpen != null && rightEyeOpen >= 0) ? rightEyeOpen : null;
+    double bestEye;
+    if (leftOpen != null && rightOpen != null) {
+      bestEye = leftOpen > rightOpen ? leftOpen : rightOpen;
+    } else if (leftOpen != null) {
+      bestEye = leftOpen;
+    } else if (rightOpen != null) {
+      bestEye = rightOpen;
+    } else {
+      bestEye = 1.0;
+    }
 
     // If server EAR is available, blend it with ML Kit for better accuracy
     // Server EAR range ~0.15-0.35, ML Kit eye prob ~0.0-1.0
     // Convert server EAR to ML Kit scale: EAR 0.21 ≈ eyes closed (0.0), EAR 0.30+ ≈ open (1.0)
     if (serverEar != null) {
       final normalizedServerEye = ((serverEar! - 0.15) / 0.20).clamp(0.0, 1.0);
-      bestEye = bestEye * 0.5 + normalizedServerEye * 0.5;
+      bestEye = bestEye * 0.7 + normalizedServerEye * 0.3;
     }
 
     // Head positions — check before eye smoothing
@@ -208,7 +232,7 @@ class DrowsinessStateMachine {
         ? time.difference(_headTurnSince!).inMilliseconds / 1000
         : 0.0;
 
-    final yawningFrequently = _yawnTimestamps.length >= yawnThreshold;
+    final yawningFrequently = _yawnTimestamps.length >= yawnWarningThreshold;
 
     final warningDuration = _warningSince != null
         ? time.difference(_warningSince!).inMilliseconds / 1000
@@ -230,7 +254,7 @@ class DrowsinessStateMachine {
         _state = DrowsinessState.danger;
       }
 
-      // Recovery: eyes must be open AND head must be normal
+      // Recovery: eyes open AND head normal for 0.5s
       if (!eyesClosed && !anyHeadProblem && eyesOpenDuration >= recoveryThreshold) {
         _state = DrowsinessState.alert;
         _warningSince = null;
