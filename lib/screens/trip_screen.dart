@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../services/event_service.dart';
 
 class TripScreen extends StatefulWidget {
   const TripScreen({super.key});
@@ -28,7 +29,7 @@ class _TripScreenState extends State<TripScreen> {
 
     try {
       final response = await http.get(
-        Uri.parse('http://10.0.2.2:8000/events'),
+        Uri.parse('${EventService().baseUrl}/events'),
       );
 
       if (response.statusCode == 200) {
@@ -75,6 +76,85 @@ class _TripScreenState extends State<TripScreen> {
       default:
         return Colors.yellow;
     }
+  }
+
+  Widget _buildHabitsCard() {
+    final typeCounts = <String, int>{};
+    double totalDuration = 0;
+    final hourCounts = <int, int>{};
+
+    for (final event in _events) {
+      final type = event['type'] as String;
+      typeCounts[type] = (typeCounts[type] ?? 0) + 1;
+      totalDuration += (event['duration_seconds'] as num).toDouble();
+      final hour = DateTime.parse(event['timestamp']).toLocal().hour;
+      hourCounts[hour] = (hourCounts[hour] ?? 0) + 1;
+    }
+
+    String mostCommon = '-';
+    int mostCount = 0;
+    typeCounts.forEach((type, count) {
+      if (count > mostCount) {
+        mostCount = count;
+        mostCommon = type.replaceAll('_', ' ');
+      }
+    });
+
+    String peakTime = '-';
+    int peakCount = 0;
+    hourCounts.forEach((hour, count) {
+      if (count > peakCount) {
+        peakCount = count;
+        final h = hour > 12 ? hour - 12 : hour;
+        final ampm = hour >= 12 ? 'PM' : 'AM';
+        peakTime = '$h:00 $ampm';
+      }
+    });
+
+    final avgDuration = _events.isNotEmpty
+        ? (totalDuration / _events.length).toStringAsFixed(1)
+        : '0.0';
+
+    return Card(
+      color: Colors.grey[850],
+      margin: const EdgeInsets.all(12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Drowsiness Habits',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _habitRow(Icons.repeat, 'Most common', mostCommon.toUpperCase(), Colors.amber),
+            _habitRow(Icons.timer, 'Avg duration', '${avgDuration}s', Colors.cyan),
+            _habitRow(Icons.schedule, 'Peak drowsy time', peakTime, Colors.orange),
+            _habitRow(Icons.warning_amber, 'Total events', '${_events.length}', Colors.red),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _habitRow(IconData icon, String label, String value, Color color) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 12),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+          const Spacer(),
+          Text(value, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
   }
 
   @override
@@ -127,8 +207,10 @@ class _TripScreenState extends State<TripScreen> {
     }
 
     return ListView.builder(
-      itemCount: _events.length,
+      itemCount: _events.length + 1,
       itemBuilder: (context, index) {
+        if (index == 0) return _buildHabitsCard();
+        index -= 1;
         final event = _events[index];
         final type = event['type'] as String;
         final duration = (event['duration_seconds'] as num).toStringAsFixed(1);
