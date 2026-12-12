@@ -34,6 +34,12 @@ class DrowsinessStateMachine {
   double get smoothedEyeValue =>
       _eyeHistory.isEmpty ? 1.0 : _eyeHistory.reduce((a, b) => a + b) / _eyeHistory.length;
 
+  bool get isHeadDown => _headDownSince != null;
+  bool get isHeadTilted => _headTiltSince != null;
+  bool get isHeadTurned => _headTurnSince != null;
+  bool get isYawning => _wasYawning;
+  bool get isEyesClosed => _eyesCurrentlyClosed;
+
   // Drowsiness score: 0.0 (fully alert) to 1.0 (very drowsy)
   double get drowsinessScore {
     double score = 0.0;

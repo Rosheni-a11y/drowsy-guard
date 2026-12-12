@@ -11,24 +11,25 @@ class TripScreen extends StatefulWidget {
 }
 
 class _TripScreenState extends State<TripScreen> {
-  List<Map<String, dynamic>> _events = [];
+  List<Map<String, dynamic>> _trips = [];
   bool _isLoading = true;
   String _error = '';
+  final Set<int> _expandedTrips = {};
 
   @override
   void initState() {
     super.initState();
-    _fetchEvents();
+    _fetchTrips();
   }
 
-  Future<void> _fetchEvents() async {
+  Future<void> _fetchTrips() async {
     setState(() {
       _isLoading = true;
       _error = '';
     });
 
     try {
-      final url = '${EventService().baseUrl}/events';
+      final url = '${EventService().baseUrl}/trips';
       final response = await http
           .get(Uri.parse(url))
           .timeout(const Duration(seconds: 10));
@@ -36,7 +37,7 @@ class _TripScreenState extends State<TripScreen> {
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         setState(() {
-          _events = data.cast<Map<String, dynamic>>();
+          _trips = data.cast<Map<String, dynamic>>();
           _isLoading = false;
         });
       } else {
@@ -59,6 +60,10 @@ class _TripScreenState extends State<TripScreen> {
         return Icons.visibility_off;
       case 'head_down':
         return Icons.arrow_downward;
+      case 'head_tilt':
+        return Icons.swap_horiz;
+      case 'head_turn':
+        return Icons.turn_slight_right;
       case 'no_face':
         return Icons.face_retouching_off;
       case 'yawning':
@@ -74,6 +79,10 @@ class _TripScreenState extends State<TripScreen> {
         return Colors.redAccent;
       case 'head_down':
         return Colors.orangeAccent;
+      case 'head_tilt':
+        return Colors.deepOrangeAccent;
+      case 'head_turn':
+        return Colors.purpleAccent;
       case 'no_face':
         return Colors.grey;
       case 'yawning':
@@ -89,6 +98,10 @@ class _TripScreenState extends State<TripScreen> {
         return 'Eyes Closed';
       case 'head_down':
         return 'Head Down';
+      case 'head_tilt':
+        return 'Head Tilt';
+      case 'head_turn':
+        return 'Head Turn';
       case 'no_face':
         return 'No Face';
       case 'yawning':
@@ -98,13 +111,42 @@ class _TripScreenState extends State<TripScreen> {
     }
   }
 
+  String _formatDuration(String startStr, String? endStr) {
+    final start = DateTime.parse(startStr).toLocal();
+    final end = endStr != null ? DateTime.parse(endStr).toLocal() : DateTime.now();
+    final diff = end.difference(start);
+    if (diff.inHours > 0) {
+      return '${diff.inHours}h ${diff.inMinutes % 60}m';
+    }
+    return '${diff.inMinutes}m ${diff.inSeconds % 60}s';
+  }
+
+  String _formatTime(String isoStr) {
+    final dt = DateTime.parse(isoStr).toLocal();
+    return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _formatDate(String isoStr) {
+    final dt = DateTime.parse(isoStr).toLocal();
+    return '${dt.day}/${dt.month}/${dt.year}';
+  }
+
+  List<Map<String, dynamic>> _allEvents() {
+    final events = <Map<String, dynamic>>[];
+    for (final trip in _trips) {
+      final tripEvents = trip['events'] as List<dynamic>? ?? [];
+      events.addAll(tripEvents.cast<Map<String, dynamic>>());
+    }
+    return events;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0D0D0D),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _fetchEvents,
+          onRefresh: _fetchTrips,
           color: Colors.cyanAccent,
           child: CustomScrollView(
             slivers: [
@@ -117,7 +159,7 @@ class _TripScreenState extends State<TripScreen> {
                 )
               else if (_error.isNotEmpty)
                 SliverFillRemaining(child: _buildError())
-              else if (_events.isEmpty)
+              else if (_trips.isEmpty)
                 SliverFillRemaining(child: _buildEmpty())
               else ...[
                 SliverToBoxAdapter(child: _buildHabitsCard()),
@@ -125,7 +167,7 @@ class _TripScreenState extends State<TripScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
                     child: Text(
-                      'Recent Events (${_events.length})',
+                      'Trips (${_trips.length})',
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 14,
@@ -137,8 +179,8 @@ class _TripScreenState extends State<TripScreen> {
                 ),
                 SliverList(
                   delegate: SliverChildBuilderDelegate(
-                    (context, index) => _buildEventTile(_events[index]),
-                    childCount: _events.length,
+                    (context, index) => _buildTripCard(_trips[index]),
+                    childCount: _trips.length,
                   ),
                 ),
                 const SliverPadding(padding: EdgeInsets.only(bottom: 24)),
@@ -168,7 +210,7 @@ class _TripScreenState extends State<TripScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.refresh, color: Colors.white54),
-              onPressed: _fetchEvents,
+              onPressed: _fetchTrips,
             ),
           ],
         ),
@@ -192,7 +234,7 @@ class _TripScreenState extends State<TripScreen> {
             ),
             const SizedBox(height: 24),
             OutlinedButton.icon(
-              onPressed: _fetchEvents,
+              onPressed: _fetchTrips,
               icon: const Icon(Icons.refresh, size: 18),
               label: const Text('Retry'),
               style: OutlinedButton.styleFrom(
@@ -217,7 +259,7 @@ class _TripScreenState extends State<TripScreen> {
           Icon(Icons.drive_eta, color: Colors.white24, size: 64),
           SizedBox(height: 16),
           Text(
-            'No events yet',
+            'No trips yet',
             style: TextStyle(
                 color: Colors.white,
                 fontSize: 18,
@@ -225,7 +267,7 @@ class _TripScreenState extends State<TripScreen> {
           ),
           SizedBox(height: 8),
           Text(
-            'Start a monitoring session to see alerts here',
+            'Start a trip from the Monitor tab to track events',
             style: TextStyle(color: Colors.white38, fontSize: 14),
           ),
         ],
@@ -234,11 +276,14 @@ class _TripScreenState extends State<TripScreen> {
   }
 
   Widget _buildHabitsCard() {
+    final events = _allEvents();
+    if (events.isEmpty) return const SizedBox.shrink();
+
     final typeCounts = <String, int>{};
     double totalDuration = 0;
     final hourCounts = <int, int>{};
 
-    for (final event in _events) {
+    for (final event in events) {
       final type = event['type'] as String;
       typeCounts[type] = (typeCounts[type] ?? 0) + 1;
       totalDuration += (event['duration_seconds'] as num).toDouble();
@@ -266,8 +311,8 @@ class _TripScreenState extends State<TripScreen> {
       }
     });
 
-    final avgDuration = _events.isNotEmpty
-        ? (totalDuration / _events.length).toStringAsFixed(1)
+    final avgDuration = events.isNotEmpty
+        ? (totalDuration / events.length).toStringAsFixed(1)
         : '0.0';
 
     return Padding(
@@ -318,7 +363,7 @@ class _TripScreenState extends State<TripScreen> {
                 _statBox('Peak Time', peakTime, Colors.orangeAccent),
                 const SizedBox(width: 12),
                 _statBox(
-                    'Total Events', '${_events.length}', Colors.redAccent),
+                    'Total Events', '${events.length}', Colors.redAccent),
               ],
             ),
           ],
@@ -359,75 +404,233 @@ class _TripScreenState extends State<TripScreen> {
     );
   }
 
+  Widget _buildTripCard(Map<String, dynamic> trip) {
+    final tripId = trip['id'] as int;
+    final startTime = trip['start_time'] as String;
+    final endTime = trip['end_time'] as String?;
+    final events = (trip['events'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>();
+    final isExpanded = _expandedTrips.contains(tripId);
+    final isActive = endTime == null;
+
+    final typeCounts = <String, int>{};
+    for (final e in events) {
+      final t = e['type'] as String;
+      typeCounts[t] = (typeCounts[t] ?? 0) + 1;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(14),
+          border: isActive
+              ? Border.all(color: Colors.greenAccent.withValues(alpha: 0.3))
+              : null,
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                setState(() {
+                  if (isExpanded) {
+                    _expandedTrips.remove(tripId);
+                  } else {
+                    _expandedTrips.add(tripId);
+                  }
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: (isActive
+                                    ? Colors.greenAccent
+                                    : Colors.cyanAccent)
+                                .withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            isActive ? Icons.directions_car : Icons.route,
+                            color: isActive
+                                ? Colors.greenAccent
+                                : Colors.cyanAccent,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    '${_formatDate(startTime)}  ${_formatTime(startTime)}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (isActive) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.greenAccent
+                                            .withValues(alpha: 0.2),
+                                        borderRadius:
+                                            BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'LIVE',
+                                        style: TextStyle(
+                                          color: Colors.greenAccent,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${_formatDuration(startTime, endTime)} · ${events.length} event${events.length == 1 ? '' : 's'}',
+                                style: const TextStyle(
+                                    color: Colors.white38, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          isExpanded
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down,
+                          color: Colors.white24,
+                        ),
+                      ],
+                    ),
+                    if (typeCounts.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: typeCounts.entries.map((entry) {
+                          final color = _colorForType(entry.key);
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(_iconForType(entry.key),
+                                      color: color, size: 12),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${entry.value}',
+                                    style: TextStyle(
+                                        color: color,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (isExpanded && events.isNotEmpty)
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.06)),
+                  ),
+                ),
+                child: Column(
+                  children: events
+                      .map((event) => _buildEventTile(event))
+                      .toList(),
+                ),
+              ),
+            if (isExpanded && events.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  'No events in this trip',
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.3),
+                      fontSize: 13),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildEventTile(Map<String, dynamic> event) {
     final type = event['type'] as String;
     final duration = (event['duration_seconds'] as num).toStringAsFixed(1);
     final timestamp = DateTime.parse(event['timestamp']).toLocal();
     final timeStr =
         '${timestamp.hour.toString().padLeft(2, '0')}:${timestamp.minute.toString().padLeft(2, '0')}';
-    final dateStr =
-        '${timestamp.day}/${timestamp.month}/${timestamp.year}';
     final color = _colorForType(type);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(_iconForType(type), color: color, size: 22),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _labelForType(type),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${duration}s duration',
-                    style:
-                        const TextStyle(color: Colors.white38, fontSize: 12),
-                  ),
-                ],
+            child: Icon(_iconForType(type), color: color, size: 16),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _labelForType(type),
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  timeStr,
-                  style:
-                      const TextStyle(color: Colors.white54, fontSize: 13),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  dateStr,
-                  style:
-                      const TextStyle(color: Colors.white24, fontSize: 11),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+          Text(
+            '${duration}s',
+            style: const TextStyle(color: Colors.white38, fontSize: 12),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            timeStr,
+            style: const TextStyle(color: Colors.white24, fontSize: 12),
+          ),
+        ],
       ),
     );
   }
