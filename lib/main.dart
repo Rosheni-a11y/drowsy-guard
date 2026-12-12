@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'screens/camera_screen.dart';
 import 'screens/trip_screen.dart';
+import 'screens/settings_screen.dart';
+import 'services/event_service.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await EventService().load();
   runApp(const DrowsyGuardApp());
 }
 
@@ -29,22 +32,26 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
-
-  final List<Widget> _screens = const [
-    CameraScreen(),
-    TripScreen(),
-  ];
+  int _tripKey = 0;
 
   @override
   Widget build(BuildContext context) {
+    final screens = [
+      const CameraScreen(),
+      TripScreen(key: ValueKey(_tripKey)),
+      const SettingsScreen(),
+    ];
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: screens,
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: (index) => setState(() {
+          if (index == 1) _tripKey++;
+          _currentIndex = index;
+        }),
         backgroundColor: Colors.black,
         selectedItemColor: Colors.greenAccent,
         unselectedItemColor: Colors.white54,
@@ -55,7 +62,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.history),
-            label: 'Trip History',
+            label: 'History',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.settings),
+            label: 'Settings',
           ),
         ],
       ),
