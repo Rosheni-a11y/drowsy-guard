@@ -41,19 +41,55 @@ class EventService {
     }
   }
 
+  int? currentTripId;
+
+  Future<int?> startTrip() async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/trips'),
+        headers: {'Content-Type': 'application/json'},
+      );
+      if (response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        currentTripId = data['id'] as int;
+        return currentTripId;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> endTrip() async {
+    if (currentTripId == null) return false;
+    try {
+      final response = await http.patch(
+        Uri.parse('$baseUrl/trips/$currentTripId'),
+        headers: {'Content-Type': 'application/json'},
+      );
+      currentTripId = null;
+      return response.statusCode == 200;
+    } catch (_) {
+      currentTripId = null;
+      return false;
+    }
+  }
+
   Future<bool> sendEvent({
     required String type,
     required double durationSeconds,
   }) async {
     try {
+      final body = <String, dynamic>{
+        'timestamp': DateTime.now().toUtc().toIso8601String(),
+        'type': type,
+        'duration_seconds': durationSeconds,
+        if (currentTripId != null) 'trip_id': currentTripId,
+      };
       final response = await http.post(
         Uri.parse('$baseUrl/events'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'timestamp': DateTime.now().toUtc().toIso8601String(),
-          'type': type,
-          'duration_seconds': durationSeconds,
-        }),
+        body: jsonEncode(body),
       );
       return response.statusCode == 201;
     } catch (e) {

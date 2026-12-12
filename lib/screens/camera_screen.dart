@@ -38,6 +38,7 @@ class _CameraScreenState extends State<CameraScreen> {
   Timer? _serverAnalysisTimer;
   bool _isAnalyzing = false;
   CameraImage? _latestFrame;
+  bool _isTripActive = false;
 
   @override
   void initState() {
@@ -227,10 +228,16 @@ class _CameraScreenState extends State<CameraScreen> {
             DateTime.now().difference(_eventStartTime!).inMilliseconds / 1000;
         if (duration >= 0.5) {
           String type = 'eyes_closed';
-          if (_stateMachine.serverYawning || _stateMachine.drowsinessScore > 0.5) {
+          if (_stateMachine.isYawning || _stateMachine.serverYawning) {
             type = 'yawning';
-          } else if (_stateMachine.smoothedEyeValue >= 0.4) {
+          } else if (_stateMachine.isHeadTilted) {
+            type = 'head_tilt';
+          } else if (_stateMachine.isHeadTurned) {
+            type = 'head_turn';
+          } else if (_stateMachine.isHeadDown) {
             type = 'head_down';
+          } else if (_stateMachine.isEyesClosed) {
+            type = 'eyes_closed';
           }
           _eventService.sendEvent(type: type, durationSeconds: duration);
         }
@@ -268,8 +275,21 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
+  Future<void> _toggleTrip() async {
+    if (_isTripActive) {
+      await _eventService.endTrip();
+      setState(() => _isTripActive = false);
+    } else {
+      final tripId = await _eventService.startTrip();
+      setState(() => _isTripActive = tripId != null);
+    }
+  }
+
   @override
   void dispose() {
+    if (_isTripActive) {
+      _eventService.endTrip();
+    }
     _serverAnalysisTimer?.cancel();
     _controller?.dispose();
     _detectorService.dispose();
@@ -323,12 +343,49 @@ class _CameraScreenState extends State<CameraScreen> {
               ),
               padding: const EdgeInsets.only(top: 50, left: 20, right: 20),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Drowsy Guard',
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                  const Expanded(
+                    child: Text(
+                      'Drowsy Guard',
+                      style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
                   ),
+                  GestureDetector(
+                    onTap: _toggleTrip,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _isTripActive
+                            ? Colors.redAccent.withValues(alpha: 0.2)
+                            : Colors.greenAccent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: _isTripActive ? Colors.redAccent : Colors.greenAccent,
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _isTripActive ? Icons.stop_circle : Icons.play_circle,
+                            color: _isTripActive ? Colors.redAccent : Colors.greenAccent,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _isTripActive ? 'Stop' : 'Start',
+                            style: TextStyle(
+                              color: _isTripActive ? Colors.redAccent : Colors.greenAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Container(
                     width: 12,
                     height: 12,

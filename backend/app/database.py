@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, relationship
 
 DATABASE_URL = "sqlite+aiosqlite:///./events.db"
 
@@ -12,6 +12,16 @@ class Base(DeclarativeBase):
     pass
 
 
+class TripRecord(Base):
+    __tablename__ = "trips"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    start_time = Column(DateTime, nullable=False)
+    end_time = Column(DateTime, nullable=True)
+
+    events = relationship("EventRecord", back_populates="trip")
+
+
 class EventRecord(Base):
     __tablename__ = "events"
 
@@ -19,6 +29,9 @@ class EventRecord(Base):
     timestamp = Column(DateTime, nullable=False)
     type = Column(String, nullable=False)
     duration_seconds = Column(Float, nullable=False)
+    trip_id = Column(Integer, ForeignKey("trips.id"), nullable=True)
+
+    trip = relationship("TripRecord", back_populates="events")
 
 
 async def init_db():
